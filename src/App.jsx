@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ReyCopyScreen } from "./components/rey-copy";
 import { getReySummary, getReyExportFields, switchReyVersion } from "./lib/rey-scoring";
 import { CdrScreen } from "./components/cdr";
+import { CeradCdrHelp } from "./components/cdr-criteria";
 import { CDR_COPYRIGHT, CDR_DOMAINS, CDR_SCORING_VERSION, CDR_TITLE, getCdrAssessment, getCdrExportFields } from "./lib/cdr-scoring";
 import { Qolie31Screen } from "./components/qolie31";
 import { getQolie31ExportFields } from "./lib/qolie31-scoring";
@@ -5508,6 +5509,7 @@ export default function App() {
           onExportPdf={triggerPdfExport}
         />
         <main className="max-w-5xl mx-auto px-4 pb-24 pt-3">
+        {screen.name?.startsWith("cerad_") && <CeradCdrHelp key={screen.name} />}
         {activePipeline && (
           <TestBatteryProgress
             pipeline={activePipeline}
@@ -6499,8 +6501,8 @@ function TileMenu({ onOpen, onOpenCERAD, statusMap, disabled }) {
     { key: "uhr", label: "Uhrentest", accent: "border-purple-200 bg-purple-50/80 hover:bg-purple-100/80", dot: "bg-purple-500" },
     { key: "ace", label: "ACE-III", accent: "border-blue-200 bg-blue-50/80 hover:bg-blue-100/80", dot: "bg-blue-500" },
     { key: "moca", label: "MoCA", accent: "border-amber-200 bg-amber-50/80 hover:bg-amber-100/80", dot: "bg-amber-500" },
-    { key: "cdr", label: CDR_TITLE, accent: "border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100/80", dot: "bg-indigo-500" },
     { key: "frageboegen_menu", label: "Fragebögen", accent: "border-teal-200 bg-teal-50/80 hover:bg-teal-100/80", dot: "bg-teal-500" },
+    { key: "cdr", label: CDR_TITLE, accent: "border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100/80", dot: "bg-indigo-500" },
   ];
   return (
     <div className="py-6">

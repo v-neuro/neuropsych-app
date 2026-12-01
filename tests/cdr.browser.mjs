@@ -61,6 +61,7 @@ try {
   await send("Page.navigate", { url: appUrl }, sessionId);
   const tile = `[...document.querySelectorAll(".tile-btn")].find(b => b.textContent.startsWith("CDR®"))`;
   await until(() => evaluate(`!!${tile} && !${tile}.disabled`), "CDR tile");
+  assert.equal(await evaluate(`${tile}.previousElementSibling.textContent.trim()`), "Fragebögen");
   await click("Testungsaufbau für Fragestellungen");
   const battery = `[...document.querySelectorAll("section")].find(s => s.querySelector("button")?.textContent.includes("Demenz-Diagnostik/Memory Clinic"))`;
   await evaluate(`${battery}.querySelector("button").click()`);
@@ -110,7 +111,14 @@ try {
   await reload(groups);
   assert.equal(await evaluate(`document.querySelectorAll('${groups} button[aria-pressed="true"]').length`), 2);
   assert.equal((await snapshot()).sessionData.cdr.ratings.orientation, 0);
-  for (const index of [2, 3, 4, 5]) await rate(index, "0");
+  await evaluate('document.querySelector(\'button[aria-label="Kriterien für Persönliche Pflege"]\').click()');
+  const guide = 'dialog[aria-labelledby="cdr-guide-title"][open]';
+  await until(() => evaluate(`!!document.querySelector('${guide}')`), "CDR criteria");
+  assert.equal(await evaluate(`document.querySelectorAll('${guide} li button').length`), 4);
+  assert.equal(await evaluate(`document.querySelector('${guide} li').textContent.includes('vollständig selbstständig')`), true);
+  await evaluate(`document.querySelector('${guide} li button').click()`);
+  assert.equal((await snapshot()).sessionData.cdr.ratings.personal_care, 0);
+  for (const index of [2, 3, 4]) await rate(index, "0");
   const scores = () => evaluate(`[...document.querySelectorAll('${results} dd')].map(n => n.textContent.trim())`);
   assert.deepEqual(await scores(), ["0,5", "0,5 / 18"]);
   await rate(1, "0");
@@ -137,6 +145,28 @@ try {
   assert.equal(pdfRows.length, 8);
   assert.deepEqual(pdfRows.slice(0, 2), [["Global CDR", "0,5"], ["CDR Sum of Boxes (0–18)", "1,5"]]);
   assert.deepEqual(pdfRows.at(-1), ["Persönliche Pflege", "0"]);
+  await click("← Zurück zur Testung");
+  await click("Übersicht");
+  await evaluate('[...document.querySelectorAll(".tile-btn")].find(b => b.textContent.includes("CERAD plus")).click()');
+  await click("Boston Naming Test");
+  await click("Richtig");
+  await until(async () => (await snapshot()).sessionData.cerad_benennen?.total === 1, "CERAD input");
+  const beforeGuide = (await snapshot()).sessionData;
+  await click("CDR-Kriterien nachschlagen");
+  await until(() => evaluate(`!!document.querySelector('${guide}')`), "CERAD reference");
+  const domains = await evaluate(`[...document.querySelectorAll('${guide} option')].map(option => option.value)`);
+  assert.equal(domains.length, 6);
+  for (const key of domains) {
+    await evaluate(`(() => { const select = document.querySelector('${guide} select'); select.value = ${JSON.stringify(key)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    const anchors = await evaluate(`[...document.querySelectorAll('${guide} li')].map(item => item.lastElementChild.lastElementChild.textContent)`);
+    assert.equal(anchors.length, key === "personal_care" ? 4 : 5);
+    assert.ok(anchors.every(text => text.length > 10));
+  }
+  assert.equal(await evaluate(`document.querySelectorAll('${guide} li button').length`), 0);
+  await click("Schließen");
+  assert.deepEqual((await snapshot()).sessionData.cerad_benennen, beforeGuide.cerad_benennen);
+  assert.deepEqual((await snapshot()).sessionData.cdr, beforeGuide.cdr);
+  assert.equal((await snapshot()).screen.name, "cerad_benennen");
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log("PASS: Memory Clinic order, CDR completion, reload, editing and consistent CSV/PDF exports" + (production ? " offline." : "."));
 } finally {
