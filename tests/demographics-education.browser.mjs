@@ -188,7 +188,7 @@ try {
         sessionUUID: 'education-regression', lastUpdated: Date.now(), screen: { name: 'menu' }, globalTimers: [],
         sessionData: { testing_started_at: Date.parse('2024-06-15T22:30:00Z'), demographics_saved: true, demographics: {
           patient_initials: 'TEST', patient_age: '70', test_language: 'de',
-          education_school_years: 13, education_training_code: 'master', education_years: 18
+          education_school_years: 13, education_training_code: 'master', education_training_label: 'Master (Bachelor+Master)', education_years: 18
         } }
       }));
     }
@@ -196,6 +196,7 @@ try {
   await send("Page.navigate", { url: appUrl }, sessionId);
   await until(() => evaluate('!!document.querySelector(".tile-btn:not(:disabled)")'), "hydration");
   await click("Basisdaten bearbeiten");
+  assert.equal(await evaluate('document.querySelector(\'option[value="master"]:checked\').textContent'), "Master/Diplom/Staatsexamen");
   assert.equal(await evaluate('document.querySelector(\'label[for="patient-birth-date"]\').textContent'), 'Geburtsdatum');
   assert.equal(await evaluate('document.getElementById("patient-birth-date").type'), 'date');
   assert.equal(await evaluate('document.getElementById("patient-birth-date").max'), '2024-06-16');
@@ -214,6 +215,7 @@ try {
     assert.equal((await snapshot()).sessionData.demographics.patient_age, previousAge);
     await click('Speichern');
     assert.equal((await snapshot()).sessionData.demographics.patient_age, expectedAge);
+    assert.equal((await snapshot()).sessionData.demographics.education_training_label, 'Master/Diplom/Staatsexamen');
     await until(async () => (await storedSessions()).some(item => item.sessionData?.demographics?.patient_age === expectedAge), 'saved age in IndexedDB');
     await assertBirthDateNotStored();
     await assertExports(18);

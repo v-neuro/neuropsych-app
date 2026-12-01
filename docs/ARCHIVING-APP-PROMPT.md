@@ -6,7 +6,7 @@ Update this archiving application to support the digitale-npt examination export
 
 ## Source format and version detection
 
-The source app exports UTF-8 CSV with a semicolon (`;`) delimiter, one header row, and one examination per data row. Use a proper CSV parser that handles quoted fields, escaped quotes, embedded semicolons/newlines, CRLF/LF, and an optional UTF-8 BOM. Numeric values may be quoted; decimals use a dot. Do not split lines or fields manually.
+The source app exports UTF-8 CSV with a semicolon (`;`) delimiter, one header row, and one examination per data row. Use a proper CSV parser that handles quoted fields, escaped quotes, embedded semicolons/newlines, CRLF/LF, and an optional UTF-8 BOM. Numeric values may be quoted. The six CDR domain scores, `cdr_global` and `cdr_sum_of_boxes` use a decimal comma (e.g. `0,5` or `12,5`). Accept the decimal dot for CDR in older exports. All other numeric columns use a decimal dot. Do not split lines or fields manually.
 
 All original columns retain their names and positions. New metadata is appended. Map by header name, never by column position or filename. `session_uuid` identifies the source examination; preserve existing deduplication/update rules.
 
@@ -54,7 +54,7 @@ Supported values are:
 - `completed`: the source has sufficient completion evidence for this test.
 - `aborted`: an abortion was recorded. Individual available results are still retained.
 
-Groups are `vlmt`, `dcsr`, `epi`, `tmt`, `stroop`, `gp`, `cerad_mmst`, `cerad_wl`, `cerad_bnt`, `cerad_wf`, `cerad_tmt`, `cerad_fig`, `uhr`, `rwt`, `zahl_fwd`, `zahl_rev`, `block_fwd`, `block_rev`, `ace`, `moca`, `phq9`, `gad7`, `gds`, `rey_copy`, and `qolie31`.
+Groups are `vlmt`, `dcsr`, `epi`, `tmt`, `stroop`, `gp`, `cerad_mmst`, `cerad_wl`, `cerad_bnt`, `cerad_wf`, `cerad_tmt`, `cerad_fig`, `uhr`, `rwt`, `zahl_fwd`, `zahl_rev`, `block_fwd`, `block_rev`, `ace`, `moca`, `phq9`, `gad7`, `gds`, `rey_copy`, `qolie31`, and `cdr`.
 
 Note that the naming-test status group is `cerad_bnt`, while its existing abort field is `cerad_benennen_aborted`. Original `*_aborted` fields still use 0/1: zero means no abortion is recorded; it does not prove the test was administered. A version selection or note alone also does not prove a score or completed test. Do not infer completion just because a numeric field is present.
 
@@ -77,7 +77,7 @@ The source now suppresses several previously fabricated or premature totals. Do 
 
 Continue accepting legacy CSVs that have neither version nor companion columns. Nonempty values remain the exported historical values; empty values become NULL with reason `unknown`. Do not automatically rewrite historical zero scores, infer `not-performed`, or claim that v2 corrected old imported scores. Preserve provenance/version so users can distinguish historical exports from v2 exports. Migrate existing database records conservatively: backfill unknown missingness, rather than guessed clinical reasons.
 
-The source's `.npt-backup.json` (and `.npt-backup.txt`) is still a full raw assessment backup, with its existing envelope/checksum. It is not the flat CSV schema. It now may contain `snapshot.sessionData.collection_version = 2` and per-trial `assessed` flags / `cerad_mmst.assessment_complete`. Preserve these fields when handling backups. Do not strip them, change the backup envelope version, or interpret their absence as evidence of nonperformance. Continue validating the backup format/checksum. If this app derives results from backups, audit that derivation against the v2 scoring changes above; preferably share/port the source rules. Do not apply generic zero defaults to raw backups.
+The source's `.npt-backup.json` (and `.npt-backup.txt`) is still a full raw assessment backup, with its existing envelope/checksum. It is not the flat CSV schema. It now may contain `snapshot.sessionData.collection_version = 2` and per-trial `assessed` flags / `cerad_mmst.assessment_complete`. In `snapshot.sessionData.cdr.ratings`, a half point is encoded as the string `"0,5"` or, in older backups, the JSON number `0.5`. Whole points remain JSON numbers. Preserve these fields when handling backups. Do not strip them, change the backup envelope version, or interpret their absence as evidence of nonperformance. Continue validating the backup format/checksum. If this app derives results from backups, audit that derivation against the v2 scoring changes above; preferably share/port the source rules. Do not apply generic zero defaults to raw backups.
 
 The printable PDF uses the same corrected results and shows German missingness labels in result cells. Prefer CSV or a supported structured-backup importer for data ingestion; do not infer numeric results from PDF labels or drawings.
 

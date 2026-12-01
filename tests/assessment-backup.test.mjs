@@ -8,6 +8,7 @@ const fixture = () => ({
   activePipeline: { index: 1, steps: [{ key: 'vlmt', route: { name: 'vlmt' } }, { key: 'dcsr', route: { name: 'dcsr' } }] },
   pipelineInterruption: { key: 'vlmt', stepIndex: 0 },
   sessionData: {
+    cdr: { ratings: { memory: "0,5", orientation: 0 } },
     demographics_saved: true, demographics: { patient_initials: 'TEST', education_years: 11.5, education_years_manual: true },
     dcsr: { dg: 2, counts: [{ richtig: 0 }], drawingKeys: ['backup-test:dcsr:dg1'], drawingGalleryKeys: [[{ key: 'backup-test:dcsr:fig1', rating: 'R' }]] },
     qolie31: { responses: { 1: 0, 31: null } }, notes: '<script>test</script> & äöü',

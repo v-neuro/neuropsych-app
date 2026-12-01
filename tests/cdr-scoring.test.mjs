@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CDR_DOMAINS, CDR_SCORING_VERSION, getCdrAssessment, getCdrExportFields } from "../src/lib/cdr-scoring.js";
+import { CDR_DOMAINS, CDR_SCORING_VERSION, getCdrAssessment, getCdrExportFields, localizeStoredCdr } from "../src/lib/cdr-scoring.js";
 
 const dataFor = values => ({
   scoring_version: CDR_SCORING_VERSION,
@@ -35,7 +35,10 @@ test("all 12,500 admissible profiles have valid global scores and exact sums", (
       for (const option of CDR_DOMAINS[values.length].values) check([...values, option]);
       return;
     }
-    const result = getCdrAssessment(dataFor(values));
+    const data = dataFor(values);
+    const result = getCdrAssessment(data);
+    const localized = localizeStoredCdr({ cdr: data });
+    assert.deepEqual(getCdrAssessment(localized.cdr), result);
     assert.equal(result.complete, true);
     assert.ok([0, 0.5, 1, 2, 3].includes(result.global));
     assert.equal(result.sum, values.reduce((sum, value) => sum + value, 0));
@@ -43,6 +46,20 @@ test("all 12,500 admissible profiles have valid global scores and exact sums", (
   }
   check([]);
   assert.equal(count, 12500);
+});
+
+test("Sum of Boxes counts each of the six domains once, including explicit zeros and half points", () => {
+  for (const [values, expected] of [
+    [[0, 0, 0, 0, 0, 0], 0],
+    [["0,5", "0,5", "0,5", "0,5", "0,5", 0], 2.5],
+    [[0.5, "0,5", 1, 2, 3, 1], 8],
+    [[3, 3, 3, 3, "0,5", 3], 15.5],
+    [[3, 3, 3, 3, 3, 3], 18],
+    [["0,5", 0, 0, 0, 0, null], null],
+    [[0, 0, 0, 0, 0, "0,5"], null],
+  ]) {
+    assert.equal(getCdrAssessment(dataFor(values)).sum, expected);
+  }
 });
 
 test("Morris special cases for split profiles, ties and lower bounds", () => {

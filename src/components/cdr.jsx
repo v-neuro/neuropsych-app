@@ -5,7 +5,7 @@ import { Button, Card, Header, SectionTitle } from "./ui";
 import { CDR_DOMAINS, CDR_TITLE, CDR_COPYRIGHT, getCdrAssessment } from "../lib/cdr-scoring";
 
 export function CdrScreen({ data, aborted, onRate, onDone, onAbort, onResume }) {
-  const [guideDomain, setGuideDomain] = useState(null);
+  const [guideIndex, setGuideIndex] = useState(null);
   const result = getCdrAssessment(data);
   return (
     <section className="py-6" aria-label={CDR_TITLE}>
@@ -26,7 +26,7 @@ export function CdrScreen({ data, aborted, onRate, onDone, onAbort, onResume }) 
             <div className="flex items-center justify-between gap-2 sm:pr-2">
               <span className="text-sm font-medium">{label}</span>
               <Button size="sm" variant="subtle" aria-label={`Kriterien für ${label}`} aria-haspopup="dialog"
-                onClick={() => setGuideDomain(CDR_DOMAINS[index])}>Kriterien</Button>
+                onClick={() => setGuideIndex(index)}>Kriterien</Button>
             </div>
             <div role="group" aria-label={label} className="grid grid-cols-5 gap-1.5">
               {values.map(value => {
@@ -41,8 +41,8 @@ export function CdrScreen({ data, aborted, onRate, onDone, onAbort, onResume }) 
         ))}
         <p className="mt-2 text-xs text-zinc-600">Erneutes Antippen hebt die Auswahl auf.</p>
       </Card>
-      {guideDomain && <CdrCriteriaDialog initialDomain={guideDomain} selectedValue={data?.ratings?.[guideDomain.key]}
-        onRate={aborted || result.errors.version ? undefined : onRate} onClose={() => setGuideDomain(null)} />}
+      {guideIndex !== null && <CdrCriteriaDialog initialDomain={CDR_DOMAINS[guideIndex]} selectedValue={result.values[guideIndex]}
+        onRate={aborted || result.errors.version ? undefined : onRate} onClose={() => setGuideIndex(null)} />}
       {Object.keys(result.errors).length > 0 && <p role="alert" className="mt-3 text-sm text-rose-800">{Object.values(result.errors).join(" ")}</p>}
       {result.complete && <Card className="mt-3">
         <dl className="grid grid-cols-2 gap-3" aria-label="CDR-Ergebnisse" aria-live="polite">

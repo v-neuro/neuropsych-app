@@ -10,7 +10,7 @@ import { ReyCopyScreen } from "./components/rey-copy";
 import { getReySummary, getReyExportFields, switchReyVersion } from "./lib/rey-scoring";
 import { CdrScreen } from "./components/cdr";
 import { CeradCdrHelp } from "./components/cdr-criteria";
-import { CDR_COPYRIGHT, CDR_DOMAINS, CDR_SCORING_VERSION, CDR_TITLE, getCdrAssessment, getCdrExportFields } from "./lib/cdr-scoring";
+import { CDR_COPYRIGHT, CDR_DOMAINS, CDR_SCORING_VERSION, CDR_TITLE, formatCdrDecimal, getCdrAssessment, getCdrExportFields, localizeStoredCdr } from "./lib/cdr-scoring";
 import { Qolie31Screen } from "./components/qolie31";
 import { getQolie31ExportFields } from "./lib/qolie31-scoring";
 import { createSessionPersistence } from "./lib/session-persistence";
@@ -986,6 +986,17 @@ async function loadDcsrFigureGalleries(sessionData) {
   return out;
 }
 
+const MASTER_TRAINING_LABEL = "Master/Diplom/Staatsexamen";
+
+function trainingCodeToLabel(code, savedLabel = "") {
+  if (code === "master") return MASTER_TRAINING_LABEL;
+  if (savedLabel) return savedLabel;
+  if (code === "lehre_3") return "Ausbildung/Lehre: 3 Jahre";
+  if (code === "bachelor") return "Bachelor";
+  if (code === "promotion") return "Promotion";
+  return code === "none" ? "Keine" : "";
+}
+
 // Build flat export row (CSV) with curated keys; skips große Blobs wie DCS-Zeichnungen
 async function buildExportRow(sessionData, sessionUUID, opts = {}) {
   const s = sessionData || {};
@@ -999,13 +1010,6 @@ async function buildExportRow(sessionData, sessionUUID, opts = {}) {
     if (years === 13 || years === "13") return "Abitur/Hochschulreife";
     return "";
   };
-  const toTrainingLabel = (code) => {
-    if (code === "lehre_3") return "Ausbildung/Lehre: 3 Jahre";
-    if (code === "bachelor") return "Bachelor";
-    if (code === "master") return "Master (Bachelor+Master)";
-    if (code === "promotion") return "Promotion";
-    return code === "none" ? "Keine" : "";
-  };
 
   const msToSec = (ms) => (typeof ms === "number" ? Math.round(ms / 1000) : null);
 
@@ -1017,7 +1021,7 @@ async function buildExportRow(sessionData, sessionUUID, opts = {}) {
   row.demographics_examiner_initials = demo.examiner_initials || "";
   row.demographics_education_school_years = demo.education_school_years ?? "";
   row.demographics_education_school_label = demo.education_school_label || toSchoolLabel(demo.education_school_years);
-  row.demographics_education_training_label = demo.education_training_label || toTrainingLabel(demo.education_training_code);
+  row.demographics_education_training_label = trainingCodeToLabel(demo.education_training_code, demo.education_training_label);
   row.demographics_education_dissertation_years = demo.education_dissertation_years ?? "";
   row.demographics_education_training_years = demo.education_training_years ?? "";
   row.demographics_education_years = demo.education_years ?? "";
@@ -4926,7 +4930,7 @@ export default function App() {
           if (latest.globalTimers) setGlobalTimers(latest.globalTimers);
           if (latest.activePipeline?.steps?.length) setActivePipeline(latest.activePipeline);
           if (latest.pipelineInterruption?.key) setPipelineInterruption(latest.pipelineInterruption);
-          setSessionData(latest.sessionData || {});
+          setSessionData(localizeStoredCdr(latest.sessionData || {}));
         } else {
           setSessionData({ collection_version: COLLECTION_VERSION, cdr: null });
         }
@@ -5135,7 +5139,7 @@ export default function App() {
     const keys = Object.keys(row);
     const csv = [
       keys.join(";"),
-      keys.map((k) => csvCell(row[k])).join(";"),
+      keys.map((k) => csvCell(k.startsWith("cdr_") ? formatCdrDecimal(row[k]) : row[k])).join(";"),
     ].join("\n");
     const pat = (sessionData?.demographics?.patient_initials || "Pat").replace(/[^A-Za-z0-9_-]/g, "");
     const startedAt = typeof sessionData?.testing_started_at === "number" ? sessionData.testing_started_at : Date.now();
@@ -5886,7 +5890,7 @@ export default function App() {
             onRate={(key, value) => setSessionData((s) => {
               const ratings = { ...s.cdr?.ratings };
               if (value === null) delete ratings[key];
-              else ratings[key] = value;
+              else ratings[key] = formatCdrDecimal(value);
               return { ...s, cdr: Object.keys(ratings).length ? { ratings, scoring_version: CDR_SCORING_VERSION } : null };
             })}
             onAbort={(payload) => {
@@ -6222,13 +6226,10 @@ function TopBar({
     <div id="topbar-root" className="sticky top-0 z-30 border-b border-indigo-100 bg-white/80 shadow-[0_4px_18px_rgba(30,64,175,0.06)] backdrop-blur-xl">
       <div className="max-w-5xl mx-auto px-4 py-2 flex flex-wrap items-center gap-3 text-slate-900">
         <div className="flex shrink-0 items-center gap-3">
-          <img
-            src="/icons/logo-purple.png"
-            alt="Digitale NPT"
-            width="308"
-            height="220"
-            className="h-11 w-auto shrink-0"
-          />
+          <Button size="bare" className="shrink-0 cursor-pointer rounded-md focus-visible:outline-indigo-700"
+            aria-label="Zur Übersicht" onClick={onBackToMenu}>
+            <img src="/icons/logo-purple.png" alt="" width="308" height="220" className="h-11 w-auto" />
+          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -6567,13 +6568,6 @@ function DemoCapture({ demographics, examinationStartedAt, onSave }) {
     if (years === 13 || years === "13") return "Abitur/Hochschulreife";
     return "";
   };
-  const trainingCodeToLabel = (code) => {
-    if (code === "lehre_3") return "Ausbildung/Lehre: 3 Jahre";
-    if (code === "bachelor") return "Bachelor";
-    if (code === "master") return "Master (Bachelor+Master)";
-    if (code === "promotion") return "Promotion";
-    return "Keine";
-  };
 
   const [local, setLocal] = useState({
     patient_initials: (patient_initials || "").toUpperCase(),
@@ -6584,7 +6578,7 @@ function DemoCapture({ demographics, examinationStartedAt, onSave }) {
     education_school_years: education_school_years || "",
     education_school_label: education_school_label || schoolYearsToLabel(education_school_years),
     education_training_code,
-    education_training_label: education_training_label || trainingCodeToLabel(education_training_code),
+    education_training_label: trainingCodeToLabel(education_training_code, education_training_label) || "Keine",
     education_dissertation_years,
     education_years,
     education_years_manual,
@@ -6704,7 +6698,7 @@ function DemoCapture({ demographics, examinationStartedAt, onSave }) {
                     setLocal((l) => ({
                       ...l,
                       education_training_code: next,
-                      education_training_label: trainingCodeToLabel(next),
+                      education_training_label: trainingCodeToLabel(next) || "Keine",
                       education_dissertation_years: next === "promotion" ? (l.education_dissertation_years || 0) : 0,
                     }));
                   }}
@@ -6713,7 +6707,7 @@ function DemoCapture({ demographics, examinationStartedAt, onSave }) {
                   <option value="none">Keine</option>
                   <option value="lehre_3">Ausbildung/Lehre: 3 Jahre</option>
                   <option value="bachelor">Bachelor</option>
-                  <option value="master">Master (Bachelor+Master)</option>
+                  <option value="master">{MASTER_TRAINING_LABEL}</option>
                   <option value="promotion">Promotion</option>
                 </select>
               </div>
@@ -6805,7 +6799,7 @@ function DemoCapture({ demographics, examinationStartedAt, onSave }) {
                 test_language: normalizeTestLanguage(local.test_language),
                 examiner_initials: (local.examiner_initials || "").toUpperCase(),
                 education_school_label: local.education_school_label || schoolYearsToLabel(local.education_school_years),
-                education_training_label: local.education_training_label || trainingCodeToLabel(local.education_training_code),
+                education_training_label: trainingCodeToLabel(local.education_training_code, local.education_training_label) || "Keine",
                 education_school_years: schoolYears,
                 education_training_code: local.education_training_code || "none",
                 education_dissertation_years: dissertation,

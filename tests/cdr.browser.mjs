@@ -73,6 +73,7 @@ try {
   // Resume a synthetic battery immediately before its final step via normal hydration.
   state.activePipeline.index = steps.length - 2;
   state.screen = steps.at(-2).route;
+  state.sessionData.cdr = { ratings: { memory: 0.5 }, scoring_version: "CDR_Morris1993_v1" };
   state.lastUpdated = Date.now() + 1000;
   await evaluate(`localStorage.setItem("cdr_battery_fixture", ${JSON.stringify(JSON.stringify(state))})`);
   const reload = async selector => {
@@ -99,7 +100,10 @@ try {
     })`);
     assert.equal(usable, true, `CDR touch targets in one row at ${width}px`);
   }
+  assert.equal((await snapshot()).sessionData.cdr.ratings.memory, "0,5");
+  await rate(0, "0,5"); // Toggle off the restored rating, then enter it again.
   await rate(0, "0,5");
+  assert.equal((await snapshot()).sessionData.cdr.ratings.memory, "0,5");
   await rate(1, "0");
   assert.equal(await evaluate(`!!document.querySelector('${results}')`), false);
   const production = await evaluate('!!document.querySelector(\'script[type="module"][src^="/assets/"]\')');
@@ -135,7 +139,7 @@ try {
   await until(() => evaluate('!!document.querySelector("#npt-csv-content")'), "CSV preview");
   const [headers, cells] = (await evaluate('document.querySelector("#npt-csv-content").value')).split("\n").map(line => line.split(";"));
   const csv = Object.fromEntries(headers.map((key, i) => [key, cells[i].replaceAll('"', '')]));
-  assert.deepEqual([csv.cdr_global, csv.cdr_sum_of_boxes, csv.cdr_orientation, csv.cdr_personal_care, csv.cdr_assessment_status], ["0.5", "1.5", "1", "0", "completed"]);
+  assert.deepEqual([csv.cdr_global, csv.cdr_sum_of_boxes, csv.cdr_memory, csv.cdr_orientation, csv.cdr_personal_care, csv.cdr_assessment_status], ["0,5", "1,5", "0,5", "1", "0", "completed"]);
   assert.ok(headers.indexOf("cdr_memory") > headers.indexOf("qolie31_assessment_status"));
   await click("← Zurück zur Testung");
   await click("PDF Export");

@@ -151,7 +151,7 @@ try {
   ` }, sessionId);
   await send("Page.navigate", { url: appUrl }, sessionId);
   await until(() => evaluate('!!document.querySelector(".tile-btn:not(:disabled)")'), "hydration");
-  await until(() => evaluate('document.querySelectorAll("#topbar-root button").length === 8'), 'top-bar reminders');
+  await until(() => evaluate('!!document.querySelector(\'#topbar-root button[aria-label="Test-Timer-Erinnerung schließen"]\') && !!document.querySelector(\'#topbar-root button[aria-label="Test-Erinnerung-Erinnerung schließen"]\')'), 'top-bar reminders');
   const topbarSizes = await evaluate('Array.from(document.querySelectorAll("#topbar-root button"), button => getComputedStyle(button).fontSize)');
   assert.deepEqual([...new Set(topbarSizes)], ['14px']);
   await evaluate('document.querySelector(\'button[aria-label="Test-Timer-Erinnerung schließen"]\').click()');
@@ -192,6 +192,10 @@ try {
   await until(async () => (await snapshot()).sessionData.qolie31.responses[2] === 2, "native radio keyboard selection");
   await click("Fertig");
   assert.equal((await snapshot()).screen.name, "frageboegen_menu");
+  await evaluate('document.querySelector(\'#topbar-root button[aria-label="Zur Übersicht"] img\').click()');
+  await until(() => evaluate('!!document.querySelector(".tile-btn")'), "logo opens overview");
+  assert.equal((await snapshot()).screen.name, "menu");
+  await evaluate('[...document.querySelectorAll(".tile-btn")].find(button => button.textContent.startsWith("Fragebögen")).click()');
   assert.equal(await evaluate('document.body.textContent.includes("QOLIE-31erfasst")'), true);
   await click("QOLIE-31erfasst");
   assert.equal(await evaluate('document.querySelector(\'input[name="qolie-item-1"][value="0"]\').checked'), true);

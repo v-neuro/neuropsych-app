@@ -13,6 +13,22 @@ export const CDR_DOMAINS = [
   { key: "personal_care", label: "Persönliche Pflege", values: [0, 1, 2, 3] },
 ];
 
+// JSON numbers cannot contain a decimal comma. Preserve integers and missing values.
+export function formatCdrDecimal(value) {
+  return typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value)
+    ? String(value).replace(".", ",") : value;
+}
+
+export function localizeStoredCdr(session) {
+  const cdr = session.cdr;
+  if (!cdr?.ratings || (cdr.scoring_version != null && cdr.scoring_version !== CDR_SCORING_VERSION)) return session;
+  const changes = CDR_DOMAINS.filter(({ key, values }) => values.includes(0.5) && cdr.ratings[key] === 0.5);
+  if (!changes.length) return session;
+  const ratings = { ...cdr.ratings };
+  for (const { key } of changes) ratings[key] = formatCdrDecimal(0.5);
+  return { ...session, cdr: { ...cdr, ratings } };
+}
+
 function globalCdr([memory, ...secondary]) {
   if (memory === 0) return secondary.filter(value => value > 0).length >= 2 ? 0.5 : 0;
   if (memory === 0.5) return secondary.filter(value => value >= 1).length >= 3 ? 1 : 0.5;
@@ -36,8 +52,9 @@ function globalCdr([memory, ...secondary]) {
 export function getCdrAssessment(data) {
   const errors = {};
   const values = CDR_DOMAINS.map(({ key, label, values: allowed }) => {
-    const value = data?.ratings?.[key];
-    if (value == null) return null;
+    const stored = data?.ratings?.[key];
+    if (stored == null) return null;
+    const value = stored === "0,5" ? 0.5 : stored;
     if (allowed.includes(value)) return value;
     errors[key] = `Ungültige Bewertung für ${label}.`;
     return null;
