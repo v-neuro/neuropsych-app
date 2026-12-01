@@ -253,7 +253,12 @@ try {
   const firstQolieColumn = headers.indexOf('qolie31_entry_mode');
   assert.equal(headers[firstQolieColumn - 1], 'rey_copy_abort_note');
   assert.ok(headers.slice(firstReyColumn, firstQolieColumn).every(header => header.startsWith('rey_copy_')));
-  assert.ok(headers.slice(firstQolieColumn).every(header => header.startsWith('qolie31_')));
+  const firstContractColumn = headers.indexOf('export_schema_version');
+  assert.ok(firstContractColumn > firstQolieColumn);
+  assert.ok(headers.slice(firstQolieColumn, firstContractColumn).every(header => header.startsWith('qolie31_')));
+  const firstCdrColumn = headers.indexOf('cdr_memory');
+  assert.equal(headers[firstCdrColumn - 1], 'qolie31_assessment_status');
+  assert.ok(headers.slice(firstCdrColumn).every(header => header.startsWith('cdr_')));
   await click("Version wählen");
   await click("Version 2 wählen");
   await evaluate('globalThis.exportedCsv = null');

@@ -8,6 +8,8 @@ import { AbortButton } from "./components/abort-button";
 import { ErrorBoundary } from "./components/error-boundary";
 import { ReyCopyScreen } from "./components/rey-copy";
 import { getReySummary, getReyExportFields, switchReyVersion } from "./lib/rey-scoring";
+import { CdrScreen } from "./components/cdr";
+import { CDR_COPYRIGHT, CDR_DOMAINS, CDR_SCORING_VERSION, CDR_TITLE, getCdrAssessment, getCdrExportFields } from "./lib/cdr-scoring";
 import { Qolie31Screen } from "./components/qolie31";
 import { getQolie31ExportFields } from "./lib/qolie31-scoring";
 import { createSessionPersistence } from "./lib/session-persistence";
@@ -508,6 +510,7 @@ const PIPELINE_STEP_LABELS = {
   gad7: "GAD-7",
   gds: "GDS",
   qolie31: "QOLIE-31",
+  cdr: CDR_TITLE,
   ace: "ACE-III",
   moca: "MoCA",
   gp: "Grooved Pegboard",
@@ -625,6 +628,7 @@ function TestbereicheModal({ open, onClose, onOpenTest, onStartPipeline }) {
         { name: "Uhrentest", testRoute: "uhr" },
         { name: "PHQ-9 und GAD-7", testRoute: "frageboegen_menu", pipelineRoutes: ["phq9", "gad7"] },
         { name: "GDS", testRoute: "gds" },
+        { name: CDR_TITLE, testRoute: "cdr" },
       ],
     },
   ];
@@ -1404,7 +1408,7 @@ async function buildExportRow(sessionData, sessionUUID, opts = {}) {
       );
     },
   });
-  return appendExportContract(row, s);
+  return Object.assign(appendExportContract(row, s), getCdrExportFields(s));
 }
 
 // Shared UI primitives moved to components/ui
@@ -4823,7 +4827,7 @@ export default function App() {
     setGlobalTimers([]);
     setActivePipeline(null);
     setPipelineInterruption(null);
-    setSessionData({ collection_version: COLLECTION_VERSION });
+    setSessionData({ collection_version: COLLECTION_VERSION, cdr: null });
     setScreen({ name: "menu" });
   };
 
@@ -4923,7 +4927,7 @@ export default function App() {
           if (latest.pipelineInterruption?.key) setPipelineInterruption(latest.pipelineInterruption);
           setSessionData(latest.sessionData || {});
         } else {
-          setSessionData({ collection_version: COLLECTION_VERSION });
+          setSessionData({ collection_version: COLLECTION_VERSION, cdr: null });
         }
       } catch (e) {
         console.error("Persistenz laden fehlgeschlagen", e);
@@ -5216,13 +5220,26 @@ export default function App() {
     const demoRows = Object.entries(row)
       .filter(([k]) => k.startsWith("demographics_") && !k.endsWith("_missing_reason"));
     const dataRows = Object.entries(row)
-      .filter(([k]) => !k.startsWith("demographics_") && !k.endsWith("_missing_reason"));
+      .filter(([k]) => !k.startsWith("demographics_") && !k.startsWith("cdr_") && !k.endsWith("_missing_reason"));
     const demoRowsHtml = demoRows
       .map(([k, v]) => `<tr><td>${formatValue(k)}</td><td>${formatResult(k, v)}</td></tr>`)
       .join("");
     const rowsHtml = dataRows
       .map(([k, v]) => `<tr><td>${formatValue(k)}</td><td>${formatResult(k, v)}</td></tr>`)
       .join("");
+    const cdrFields = [
+      ["cdr_global", "Global CDR"], ["cdr_sum_of_boxes", "CDR Sum of Boxes (0–18)"],
+      ...CDR_DOMAINS.map(({ key, label }) => [`cdr_${key}`, label]),
+    ];
+    const cdrRows = cdrFields.map(([key, label]) => {
+      const value = row[key];
+      const formatted = typeof value === "number" ? value.toLocaleString("de-DE") : formatResult(key, value);
+      return `<tr><td>${label}</td><td>${formatted}</td></tr>`;
+    }).join("");
+    const cdrHtml = sessionData.cdr || sessionData.cdr_aborted
+      ? `<section style="break-inside:avoid"><h2>${CDR_TITLE}</h2>
+          ${sessionData.cdr_aborted ? `<p>Abgebrochen · ${formatValue(row.cdr_abort_reason)} ${formatValue(row.cdr_abort_note)}</p>` : ""}
+          <table><tbody>${cdrRows}</tbody></table><small>${CDR_COPYRIGHT}</small></section>` : "";
     const dcsrHtml = dcsrByDg
       .map(({ dg, images }) => {
         const cards = images
@@ -5240,6 +5257,7 @@ export default function App() {
       <div class="meta">Export: ${new Date().toLocaleString()} · Session: ${formatValue(sessionUUID)}</div>
       <h2>Basisdaten</h2>
       <table><tbody>${demoRowsHtml}</tbody></table>
+      ${cdrHtml}
       <h2>Messwerte</h2>
       <table><tbody>${rowsHtml}</tbody></table>
       ${dcsrHtml ? `<h2>DCS-R Zeichnungen</h2>${dcsrHtml}` : ""}
@@ -5393,6 +5411,11 @@ export default function App() {
 
     // Uhrentest
     if (s.uhr_aborted) set("uhr","abgebrochen"); else if (s.uhr && (s.uhr.score !== undefined || s.uhr.note)) set("uhr","erfasst");
+
+    const cdr = getCdrAssessment(s.cdr);
+    if (s.cdr_aborted) set("cdr", "abgebrochen");
+    else if (cdr.complete) set("cdr", "erfasst");
+    else if (s.cdr) set("cdr", "in Bearbeitung");
 
     // Rey-Figur: incomplete scoring must remain distinct from a complete zero.
     const reySummary = getReySummary(s.rey_copy);
@@ -5854,6 +5877,22 @@ export default function App() {
               }))
             }
             onDone={() => finishPipelineStep("gp")}
+          />
+        )}
+        {screen.name === "cdr" && (
+          <CdrScreen data={sessionData.cdr} aborted={sessionData.cdr_aborted}
+            onRate={(key, value) => setSessionData((s) => {
+              const ratings = { ...s.cdr?.ratings };
+              if (value === null) delete ratings[key];
+              else ratings[key] = value;
+              return { ...s, cdr: Object.keys(ratings).length ? { ratings, scoring_version: CDR_SCORING_VERSION } : null };
+            })}
+            onAbort={(payload) => {
+              setSessionData((s) => ({ ...s, cdr_aborted: payload }));
+              finishPipelineStep("cdr");
+            }}
+            onResume={() => setSessionData((s) => ({ ...s, cdr_aborted: null }))}
+            onDone={() => finishPipelineStep("cdr")}
           />
         )}
         {screen.name === "rey_copy" && (
@@ -6460,6 +6499,7 @@ function TileMenu({ onOpen, onOpenCERAD, statusMap, disabled }) {
     { key: "uhr", label: "Uhrentest", accent: "border-purple-200 bg-purple-50/80 hover:bg-purple-100/80", dot: "bg-purple-500" },
     { key: "ace", label: "ACE-III", accent: "border-blue-200 bg-blue-50/80 hover:bg-blue-100/80", dot: "bg-blue-500" },
     { key: "moca", label: "MoCA", accent: "border-amber-200 bg-amber-50/80 hover:bg-amber-100/80", dot: "bg-amber-500" },
+    { key: "cdr", label: CDR_TITLE, accent: "border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100/80", dot: "bg-indigo-500" },
     { key: "frageboegen_menu", label: "Fragebögen", accent: "border-teal-200 bg-teal-50/80 hover:bg-teal-100/80", dot: "bg-teal-500" },
   ];
   return (
